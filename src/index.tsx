@@ -830,6 +830,17 @@ Overlay.displayName = 'Drawer.Overlay';
 
 export type ContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>;
 
+// When an outside pointerdown/focus originates inside an element marked with
+// `data-vaul-no-dismiss`, the drawer should NOT close. Lets consumers render
+// interactive UI (galleries, toolbars, popovers, etc.) OUTSIDE <Drawer.Content>
+// without the drawer dismissing when those controls are clicked or focused.
+// Guards both onPointerDownOutside and onFocusOutside (the structural param type
+// satisfies Radix's PointerDownOutsideEvent and FocusOutsideEvent).
+function isNoDismissTarget(event: { detail: { originalEvent: { target: EventTarget | null } } }): boolean {
+  const target = event.detail.originalEvent.target;
+  return target instanceof Element && target.closest('[data-vaul-no-dismiss]') !== null;
+}
+
 export const Content = React.forwardRef<HTMLDivElement, ContentProps>(function (
   { onPointerDownOutside, style, onOpenAutoFocus, ...rest },
   ref,
@@ -932,6 +943,12 @@ export const Content = React.forwardRef<HTMLDivElement, ContentProps>(function (
       onPointerDownOutside={(e) => {
         onPointerDownOutside?.(e);
 
+        // Stay open when the interaction is inside a no-dismiss zone.
+        if (isNoDismissTarget(e)) {
+          e.preventDefault();
+          return;
+        }
+
         if (!modal || e.defaultPrevented) {
           e.preventDefault();
           return;
@@ -942,7 +959,10 @@ export const Content = React.forwardRef<HTMLDivElement, ContentProps>(function (
         }
       }}
       onFocusOutside={(e) => {
-        if (!modal) {
+        // Keep open in non-modal mode (original behavior) AND when focus lands
+        // inside a no-dismiss zone (clicking a control rendered outside Content
+        // steals focus, which would otherwise dismiss in modal mode).
+        if (!modal || isNoDismissTarget(e)) {
           e.preventDefault();
           return;
         }
